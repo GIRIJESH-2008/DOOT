@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DOOT orbiter console</title>
+<style>
+:root{
+  --bg:#0a1020; --panel:#111a33; --ink:#e9eefc; --mute:#8d9bbd; --line:#243055;
+  --blue:#4c9bff; --amber:#ffb347; --red:#ff5d6c; --green:#46d9a0;
+  color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;line-height:1.4}
+.num{font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:18px clamp(16px,4vw,40px);border-bottom:1px solid var(--line)}
+header h1{font-size:20px;margin:0;font-weight:650;letter-spacing:.2px;margin-right:auto}
+.badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.up .dot{background:var(--green);box-shadow:0 0 10px var(--green)} .up{color:var(--green)}
+.down .dot{background:var(--red)} .down{color:var(--red)}
+button{font:inherit;color:var(--ink);background:var(--blue);border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line)}
+button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0}
+section{padding:22px clamp(16px,4vw,40px)}
+.left{border-right:1px solid var(--line)}
+h2{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 12px}
+.ledger{width:100%;border-collapse:collapse}
+.ledger th{font-weight:500;color:var(--mute);font-size:13px;text-align:right;padding:0 0 8px}
+.ledger th:first-child{text-align:left}
+.ledger td{padding:14px 0;border-top:1px solid var(--line);text-align:right;vertical-align:baseline}
+.ledger td:first-child{text-align:left;color:var(--mute)}
+.big{font-size:34px;font-weight:600}
+.unit{font-size:14px;color:var(--mute);margin-left:4px}
+.mars{color:var(--amber)}
+.mars .big{font-size:26px}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+#quake{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
+#quake.alert{background:rgba(255,93,108,.14);border-color:var(--red);color:var(--red)}
+#quake strong{font-size:20px}
+canvas{width:100%;height:150px;display:block;border-bottom:1px solid var(--line)}
+.axes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 4px}
+.axes div span{display:block;color:var(--mute);font-size:13px}
+.axes div b{font-size:20px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding:18px clamp(16px,4vw,40px);border-top:1px solid var(--line)}
+.stats span{display:block;color:var(--mute);font-size:13px}
+.stats b{font-size:22px;font-weight:600}
+.chips{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.chip{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.chip.ok{color:var(--green);border-color:var(--green)}
+#log{margin:0;padding:0;list-style:none;font-size:14px;max-height:190px;overflow:auto}
+#log li{padding:6px 0;border-top:1px solid var(--line);display:flex;gap:12px}
+#log time{color:var(--mute);min-width:70px}
+.logwrap{padding:18px clamp(16px,4vw,40px) 30px;border-top:1px solid var(--line)}
+#msg{color:var(--amber);font-size:14px}
+#raw{margin:0;font-size:12.5px;color:var(--mute);white-space:pre-wrap;word-break:break-all;min-height:3em}
+#fmt{font-size:13px;color:var(--mute);margin:0 0 8px}
+
+.path{display:grid;grid-template-columns:1fr 1.15fr 1fr 1.15fr 1fr;gap:14px;align-items:center;padding:20px clamp(16px,4vw,40px);border-bottom:1px solid var(--line)}
+.node{border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-height:112px}
+.node h3{margin:0 0 2px;font-size:15px;font-weight:650}
+.node .sub,.link .sub{margin:0;font-size:13px;color:var(--mute)}
+.node .state{margin:8px 0 2px;font-weight:650;color:var(--mute)}
+.node.on{border-color:var(--green)} .node.on .state{color:var(--green)}
+.link{text-align:center}
+.link p{margin:6px 0 0;font-size:13px}
+.track{position:relative;height:4px;background:var(--line);border-radius:2px;margin:0 6px 10px}
+.pkt{position:absolute;top:-4px;left:0;width:12px;height:12px;border-radius:50%;background:var(--green);animation:fly .9s linear forwards}
+.pkt.rec{background:var(--blue)}
+.pkt.lost{background:var(--red);animation-name:flylost}
+@keyframes fly{to{left:calc(100% - 12px)}}
+@keyframes flylost{to{left:50%;opacity:0}}
+@media (prefers-reduced-motion:reduce){.pkt{animation:none;left:calc(100% - 12px);opacity:.6}}
+@media (max-width:820px){.path{grid-template-columns:1fr}}
+@media (max-width:820px){main{grid-template-columns:1fr}.left{border-right:0;border-bottom:1px solid var(--line)}.stats{grid-template-columns:repeat(2,1fr)}.big{font-size:28px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>DOOT orbiter console</h1>
+  <span id="link" class="badge down"><span class="dot"></span><span id="linkText">Link down</span></span>
+  <button id="connect">Connect orbiter</button>
+  <button id="sim" class="ghost">Run demo data</button>
+</header>
+<div style="padding:0 clamp(16px,4vw,40px)"><p id="msg" role="status"></p></div>
+
+<section class="path" aria-label="Data path from the lander to this dashboard">
+  <div class="node" id="nLander"><h3>ESP32 #1 &middot; Lander</h3><p class="sub">Reads the sensors and transmits</p><p class="state" id="pxLanderState">No packets heard</p><p class="sub" id="pxLanderLast">Nothing yet</p></div>
+  <div class="link"><div class="track" id="trkAir"></div><p><b>Wireless &middot; ESP-NOW</b></p><p class="sub" id="pxAir">waiting for packets</p></div>
+  <div class="node" id="nOrb"><h3>ESP32 #2 &middot; Orbiter</h3><p class="sub">Receives, checks and forwards</p><p class="state" id="pxOrbState">Not connected</p><p class="sub" id="pxOrbCount">Received 0 packets</p></div>
+  <div class="link"><div class="track" id="trkUsb"></div><p><b>USB cable</b></p><p class="sub" id="pxUsb">No cable connected yet</p></div>
+  <div class="node" id="nDash"><h3>Dashboard</h3><p class="sub">This page, in Chrome</p><p class="state" id="pxDashState">Waiting for data</p><p class="sub" id="pxDashSub">Readings appear below</p></div>
+</section>
+
+<main>
+  <section class="left">
+    <h2>What the lander measures</h2>
+    <table class="ledger">
+      <thead><tr><th></th><th>Measured here</th><th>Scaled to Mars</th></tr></thead>
+      <tbody>
+        <tr><td>Temperature</td><td><span class="big num" id="tE">--</span><span class="unit">&deg;C</span></td><td class="mars"><span class="big num" id="tM">--</span><span class="unit">&deg;C</span></td></tr>
+        <tr><td>Pressure</td><td><span class="big num" id="pE">--</span><span class="unit">hPa</span></td><td class="mars"><span class="big num" id="pM">--</span><span class="unit">hPa</span></td></tr>
+        <tr><td>Light</td><td><span class="big num" id="lE">--</span><span class="unit">lux</span></td><td class="mars"><span class="big num" id="lM">--</span><span class="unit">lux</span></td></tr>
+        <tr><td>Altitude</td><td><span class="big num" id="aE">--</span><span class="unit">m</span></td><td class="mars"><span class="unit">not scaled</span></td></tr>
+      </tbody>
+    </table>
+    <p class="note">Mars values are calculated from the readings, not measured: light &times; 0.431, pressure &times; 6.36 &divide; 1013.25, temperature &minus; 80&nbsp;&deg;C.</p>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <section>
+    <h2>Motion and marsquakes</h2>
+    <div id="quake"><div><strong id="qText">No marsquake</strong><div class="note" id="qSub">Shake the lander to raise an alert</div></div><div class="num"><b id="qCount" style="font-size:28px">0</b><div class="note">alerts</div></div></div>
+    <canvas id="plot" aria-label="Shake level over time"></canvas>
+    <div class="axes num">
+      <div><span>X (g)</span><b id="ax">--</b></div>
+      <div><span>Y (g)</span><b id="ay">--</b></div>
+      <div><span>Z (g)</span><b id="az">--</b></div>
+      <div><span>Speed (m/s)</span><b id="sp">--</b></div>
+    </div>
+    <p class="note">The line shows shake. The dashed line is the quake limit (0.25 g).</p>
+  </section>
+</main>
+
+<div class="stats num">
+  <div><span>Packets received</span><b id="sRx">0</b></div>
+  <div><span>Packets lost</span><b id="sLost">0</b></div>
+  <div><span>Loss</span><b id="sLoss">0%</b></div>
+  <div><span>Rate (per second)</span><b id="sRate">0</b></div>
+  <div><span>Signal (RSSI)</span><b id="sRssi">--</b></div>
+  <div><span>Recovered</span><b id="sRec">0</b></div>
+</div>
+
+<div class="logwrap">
+  <h2>Event log</h2>
+  <ul id="log"></ul>
+</div>
+
+<div class="logwrap">
+  <h2>Raw serial feed</h2>
+  <p id="fmt">No data yet. Connect the orbiter, or press Run demo data.</p>
+  <pre id="raw"></pre>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const QUAKE_LIMIT = 0.25;
+const hist = [];                    // shake history
+let lastRx = 0, linkUp = false, quakeUntil = 0, port = null, simTimer = null;
+
+function log(text){
+  const li = document.createElement('li');
+  const t = document.createElement('time'); t.className = 'num'; t.textContent = new Date().toLocaleTimeString();
+  const s = document.createElement('span'); s.textContent = text;
+  li.append(t, s); $('log').prepend(li);
+  while ($('log').children.length > 60) $('log').lastChild.remove();
+}
+function say(t){ $('msg').textContent = t; }
+
+function setLink(up){
+  if (up === linkUp) return;
+  linkUp = up;
+  $('link').className = 'badge ' + (up ? 'up' : 'down');
+  $('linkText').textContent = up ? 'Link up' : 'Link down';
+  log(up ? 'Link up: lander heard' : 'Link down: no packet for 2 seconds');
+}
+
+function showChips(ok){
+  const names = ['Motion sensor','Pressure sensor','Light sensor'];
+  $('chips').innerHTML = '';
+  names.forEach((n,i) => { const c = document.createElement('span'); c.className = 'chip' + (ok[i] ? ' ok' : ''); c.textContent = n + (ok[i] ? ' ok' : ' missing'); $('chips').append(c); });
+}
+
+let lastQc = null, rxLines = 0, rateCount = 0, lines = 0, readable = 0, unreadable = 0, textMode = false;
+function onRx(d){
+  lastRx = Date.now(); setLink(true); pathHit(d);
+  if (d.fromText){
+    textMode = true; rxLines++; rateCount++;
+    $('sRx').textContent = rxLines;
+    if (d.lost != null){ $('sLost').textContent = d.lost; $('sLoss').textContent = (d.seq ? Math.min(100, d.lost / d.seq * 100) : 0).toFixed(1) + '%'; }
+    if (d.rec != null) $('sRec').textContent = d.rec;
+    if (d.recovered){ log('Recovered lost packet #' + d.seq); return; }   // an old reading: do not show it as live
+  }
+  $('tE').textContent = d.t.toFixed(1);       $('tM').textContent = (d.t - 80).toFixed(1);
+  $('pE').textContent = d.p.toFixed(1);       $('pM').textContent = (d.p * 6.36 / 1013.25).toFixed(2);
+  $('lE').textContent = Math.round(d.lux);    $('lM').textContent = Math.round(d.lux * 0.431);
+  $('aE').textContent = d.alt.toFixed(1);
+  $('ax').textContent = d.ax.toFixed(2); $('ay').textContent = d.ay.toFixed(2); $('az').textContent = d.az.toFixed(2);
+  $('sp').textContent = d.sp.toFixed(2);
+  $('qCount').textContent = d.qc;
+  $('sRssi').textContent = d.rssi ? d.rssi + ' dBm' : 'n/a';
+  showChips(d.ok);
+  hist.push(d.sh); if (hist.length > 150) hist.shift();
+  if (d.qa) quakeUntil = Date.now() + 2500;
+  if (d.fromText){
+    if (lastQc !== null && d.qc > lastQc){ quakeUntil = Date.now() + 4000; log('Marsquake #' + d.qc + ' (shake ' + d.sh.toFixed(2) + ' g)'); }
+    lastQc = d.qc;
+    if (d.sh > QUAKE_LIMIT) quakeUntil = Math.max(quakeUntil, Date.now() + 1500);
+  }
+}
+
+
+// ---- data path: lander -> ESP-NOW -> orbiter -> USB -> dashboard ----
+const P = { rx:0, cnt:0, rate:0, maxSeq:0, lastSeq:null, usb:'', linesPrev:0, lps:0 };
+function spawn(trackId, cls){
+  const t = $(trackId); if (!t || t.children.length > 8) return;
+  const e = document.createElement('span'); e.className = 'pkt ' + (cls || '');
+  e.addEventListener('animationend', () => e.remove()); t.append(e);
+}
+function pathHit(d){
+  P.rx++; P.cnt++;
+  if (d.seq){
+    if (!d.recovered){
+      if (P.lastSeq !== null && d.seq > P.lastSeq + 1){ const gap = Math.min(3, d.seq - P.lastSeq - 1); for (let i = 0; i < gap; i++) setTimeout(() => spawn('trkAir', 'lost'), i * 120); }
+      P.lastSeq = Math.max(P.lastSeq || 0, d.seq);
+    }
+    P.maxSeq = Math.max(P.maxSeq, d.seq);
+  }
+  spawn('trkAir', d.recovered ? 'rec' : '');
+  setTimeout(() => spawn('trkUsb', d.recovered ? 'rec' : ''), 700);
+}
+function updatePath(){
+  const live = lastRx > 0 && Date.now() - lastRx < 2000;
+  $('nLander').className = 'node' + (live ? ' on' : '');
+  $('nOrb').className = 'node' + (live ? ' on' : '');
+  $('nDash').className = 'node' + (live ? ' on' : '');
+  $('pxLanderState').textContent = live ? 'Sending' : 'No packets heard';
+  $('pxLanderLast').textContent = P.maxSeq ? 'Latest packet #' + P.maxSeq : (P.rx ? P.rx + ' packets so far' : 'Nothing yet');
+  $('pxAir').textContent = P.rate + ' packets/s, lost ' + $('sLoss').textContent + ', recovered ' + $('sRec').textContent;
+  $('pxOrbState').textContent = live ? 'Receiving' : (P.usb ? 'Waiting for the lander' : 'Not connected');
+  $('pxOrbCount').textContent = 'Received ' + P.rx + ' packets';
+  $('pxUsb').textContent = P.usb ? P.usb + ', ' + P.lps + ' lines/s' : 'No cable connected yet';
+  $('pxDashState').textContent = live ? 'Showing live readings' : 'Waiting for data';
+}
+setInterval(() => { P.rate = P.cnt; P.cnt = 0; P.lps = lines - P.linesPrev; P.linesPrev = lines; updatePath(); }, 1000);
+
+const rawLines = [];
+function showRaw(line){ rawLines.push(line.slice(0, 230)); if (rawLines.length > 6) rawLines.shift(); $('raw').textContent = rawLines.join('\n'); }
+function num(re, s){ const m = re.exec(s); return m ? parseFloat(m[1]) : null; }
+
+// Reads the text lines your orbiter prints, for example:
+// [#2944 | t=592.9s] Temp: 25.6 C | Pressure: 909.4 hPa | Alt: 902.7 m | Light: 4 lux | X:+0.98 Y:-0.00 Z:-0.08 g | Speed: 0.00 m/s | Shake: 0.02 g | Quakes: 8 | Sensors: MBL | Lost: 598
+function parseText(line){
+  if (/Temp:/.test(line) && /Pressure:/.test(line)){
+    const sens = ((/Sensors:\s*(\S+)/.exec(line) || [])[1] || 'MBL') + '---';
+    const d = { ev:'rx', fromText:true, qa:0, rssi:0,
+      t:num(/Temp:\s*([-+]?[\d.]+)/, line), p:num(/Pressure:\s*([-+]?[\d.]+)/, line), alt:num(/Alt:\s*([-+]?[\d.]+)/, line), lux:num(/Light:\s*([-+]?[\d.]+)/, line),
+      ax:num(/X:\s*([-+]?[\d.]+)/, line), ay:num(/Y:\s*([-+]?[\d.]+)/, line), az:num(/Z:\s*([-+]?[\d.]+)/, line),
+      sp:num(/Speed:\s*([-+]?[\d.]+)/, line), sh:num(/Shake:\s*([-+]?[\d.]+)/, line), qc:num(/Quakes:\s*(\d+)/, line),
+      ok:[sens[0] === 'M' ? 1 : 0, sens[1] === 'B' ? 1 : 0, sens[2] === 'L' ? 1 : 0],
+      seq:num(/#(\d+)/, line), lost:num(/Lost:\s*(\d+)/, line), rec:num(/Recovered:\s*(\d+)/, line), recovered:/RECOVERED/.test(line) };
+    for (const k of ['t','p','alt','lux','ax','ay','az','sp','sh','qc']) if (d[k] === null) d[k] = 0;
+    return d;
+  }
+  if (/^STATS/.test(line)){
+    const kv = {}; line.replace(/(\w+)=(\d+)/g, (m, k, v) => { kv[k] = +v; return m; });
+    const lost = (kv.stillMissing || 0) + (kv.unrecoverable || 0), got = kv.received || 0;
+    return { ev:'stat', rx:got, lost, loss:(got + lost) ? 100 * lost / (got + lost) : 0, rate:null, bad:kv.badSize || 0, rec:kv.recovered };
+  }
+  if (/LINK DOWN/.test(line)) return { ev:'link', state:'down' };
+  if (/^(Orbiter|Lander)/.test(line)) return { ev:'info', text:line };
+  return null;
+}
+
+function onLine(line){
+  line = line.trim(); if (!line) return;
+  lines++; showRaw(line);
+  let d = null;
+  if (line[0] === '{'){ try { d = JSON.parse(line); } catch(e){} } else d = parseText(line);
+  if (!d){
+    unreadable++;
+    if (!readable && unreadable >= 6) say('Lines are arriving, but this page cannot read their format. Look at the raw serial feed below and send me a few lines.');
+    $('fmt').textContent = 'Lines received: ' + lines + '. Readable: ' + readable + '.';
+    return;
+  }
+  readable++;
+  if (readable === 1) say('');
+  $('fmt').textContent = 'Reading ' + (textMode || d.fromText ? 'text lines' : 'JSON lines') + ' from the orbiter. Lines received: ' + lines + '.';
+  handle(d);
+}
+
+function handle(d){
+  if (d.ev === 'rx') onRx(d);
+  else if (d.ev === 'quake'){ quakeUntil = Date.now() + 4000; log('Marsquake #' + d.count + ' (shake ' + d.shake.toFixed(2) + ' g)'); }
+  else if (d.ev === 'link') setLink(d.state === 'up');
+  else if (d.ev === 'stat'){
+    $('sRx').textContent = d.rx; $('sLost').textContent = d.lost; $('sLoss').textContent = d.loss.toFixed(1) + '%'; if (d.rate != null) $('sRate').textContent = d.rate; if (d.rec != null) $('sRec').textContent = d.rec;
+    if (d.bad > 0) say('Orbiter got ' + d.bad + ' packets of the wrong size. Check that both sketches use the same struct.');
+  }
+  else if (d.ev === 'info') log(d.text);
+  else if (d.ev === 'boot') log('Orbiter started (' + d.mac + ')');
+  else if (d.ev === 'error') say(d.msg);
+}
+
+// ---- Web Serial ----
+$('connect').onclick = async () => {
+  if (!('serial' in navigator)){ say('This browser has no Web Serial. Open this page in Google Chrome or Edge.'); return; }
+  try {
+    stopSim();
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    say(''); log('Connected to USB serial'); $('connect').textContent = 'Connected'; P.usb = 'USB serial 115200';
+    const dec = new TextDecoderStream(); port.readable.pipeTo(dec.writable);
+    const reader = dec.readable.getReader(); let buf = '';
+    for (;;){
+      const { value, done } = await reader.read(); if (done) break;
+      buf += value; let i;
+      while ((i = buf.indexOf('\n')) >= 0){ onLine(buf.slice(0, i)); buf = buf.slice(i + 1); }
+    }
+  } catch(e){ say('Could not use the serial port: ' + e.message); $('connect').textContent = 'Connect orbiter'; }
+};
+
+// ---- demo data (no hardware needed) ----
+let seq = 0, qc = 0, lost = 0;
+function stopSim(){ if (simTimer){ clearInterval(simTimer); simTimer = null; $('sim').textContent = 'Run demo data'; P.usb = ''; } }
+$('sim').onclick = () => {
+  if (simTimer){ stopSim(); return; }
+  $('sim').textContent = 'Stop demo data'; say('Showing made-up demo data, not real readings.'); P.usb = 'Demo data, no cable';
+  simTimer = setInterval(() => {
+    seq++; const tt = Date.now() / 1000;
+    if (Math.random() < 0.08){ lost++; return; }
+    let sh = 0.03 + Math.random() * 0.04, qa = 0;
+    if (Math.floor(tt) % 18 === 0){ sh = 0.4 + Math.random() * 0.3; if (Date.now() > quakeUntil){ qc++; onLine(JSON.stringify({ev:'quake',count:qc,shake:sh})); } qa = 1; }
+    onLine(JSON.stringify({ev:'rx',seq,t:27+Math.sin(tt/9)*1.5,p:1008+Math.sin(tt/20),alt:30+Math.sin(tt/15),lux:300+Math.sin(tt/6)*120,
+      ax:Math.random()*0.04,ay:Math.random()*0.04,az:0.99+Math.random()*0.03,sh,sp:sh*1.5,qc,qa,ok:[1,1,1],rssi:-52}));
+    onLine(JSON.stringify({ev:'stat',rx:seq-lost,lost,loss:100*lost/seq,rate:5,bad:0}));
+  }, 200);
+};
+
+// ---- drawing and timers ----
+function draw(){
+  const c = $('plot'), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * r){ c.width = w * r; c.height = h * r; }
+  const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const max = 0.8, y = v => h - 6 - Math.min(v, max) / max * (h - 12);
+  g.setLineDash([5, 5]); g.strokeStyle = '#ff5d6c'; g.beginPath(); g.moveTo(0, y(QUAKE_LIMIT)); g.lineTo(w, y(QUAKE_LIMIT)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#4c9bff'; g.lineWidth = 2; g.beginPath();
+  hist.forEach((v, i) => { const x = i / 149 * w; i ? g.lineTo(x, y(v)) : g.moveTo(x, y(v)); }); g.stroke();
+  requestAnimationFrame(draw);
+}
+setInterval(() => { if (textMode){ $('sRate').textContent = rateCount; rateCount = 0; } }, 1000);
+setInterval(() => {
+  if (linkUp && Date.now() - lastRx > 2000) setLink(false);
+  const q = $('quake'), on = Date.now() < quakeUntil;
+  q.classList.toggle('alert', on);
+  $('qText').textContent = on ? 'Marsquake detected' : 'No marsquake';
+  $('qSub').textContent = on ? 'Urgent alert received from the lander' : 'Shake the lander to raise an alert';
+}, 200);
+draw();
+</script>
+</body>
+</html>
